@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Replay Codex, Claude Code and Cursor token usage privately in your browser. Find cache drops and export reports.">
+  <meta property="og:image" content="https://sllyactn.github.io/CacheReel/preview.png">
+  <title>CacheReel · Codex, Claude Code &amp; Cursor</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header><div class="wrap top">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>CacheReel</div>
+    <div class="privacy"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6zM9 12l2 2 4-5"/></svg><span data-en="Local processing">仅在本地处理</span></div>
+    <a id="github" href="https://github.com/SLlyactn/CacheReel" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <button id="lang" class="quiet" aria-label="English / 中文">EN</button>
+    <button id="help" class="quiet" aria-label="使用说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1-1.5 2v.5M12 17h.01"/></svg><span data-en="Guide">使用说明</span></button>
+    <button id="upload" class="primary"><svg viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5q0 1 1 1h14q1 0 1-1v-5"/></svg><span data-en="Import file">导入文件</span></button>
+    <input type="file" accept=".jsonl,.ndjson,.txt,.csv" hidden id="file">
+  </div></header>
+  <main class="wrap">
+    <div class="titleline">
+      <div><div class="overline"><span></span> <b id="provider">CODEX</b> &nbsp; / &nbsp; TOKEN REPLAY</div>
+      <h1><span data-en="Usage replay">用量回放</span> <span id="source">示例数据</span></h1></div>
+      <div class="actions">
+        <div class="samples" id="samples">
+          <span data-en="Try a sample">切换示例</span>
+          <div class="seg" role="group" aria-label="Demo">
+            <button data-demo="codex"><i></i>Codex</button>
+            <button data-demo="claude"><i></i>Claude Code</button>
+            <button data-demo="cursor"><i></i>Cursor</button>
+          </div>
+        </div>
+        <button id="demo" hidden data-en="Close file">关闭文件</button>
+        <button id="export"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span data-en="Export">导出报告</span></button>
+      </div>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <p id="warnings" role="status" hidden></p>
+    <section class="summary" aria-label="统计概览">
+      <div><h2><span data-en="Total">总用量</span> <em>Tokens</em></h2><strong id="total"></strong><small id="duration"></small></div>
+      <div><h2><i class="swatch fresh"></i><span data-en="Uncached input">未缓存输入</span></h2><strong id="fresh"></strong><small id="inputs"></small></div>
+      <div><h2><i class="swatch cached"></i><span data-en="Cache share">缓存占比</span></h2><strong id="share"></strong><small id="cached"></small></div>
+      <div><h2><i class="swatch output"></i><span data-en="Output">输出用量</span></h2><strong id="output"></strong><small id="reason"></small></div>
+    </section>
+    <section class="player">
+      <div class="track">
+        <div class="track-top">
+          <h2><svg viewBox="0 0 24 24"><path d="M2 12h4l4-9 4 18 4-9h4"/></svg><span data-en="Timeline">用量时间线</span></h2>
+          <div class="seg" role="group" aria-label="图表显示范围"><button data-mode="total" aria-pressed="true" data-en="Total">总量</button><button data-mode="fresh" aria-pressed="false" data-en="Uncached">未缓存</button><button data-mode="output" aria-pressed="false" data-en="Output">输出</button><button data-mode="share" aria-pressed="false" data-en="Cache %">缓存占比</button></div>
+        </div>
+        <div id="plot">
+          <canvas id="chart" role="slider" aria-label="用左右方向键查看相邻记录" tabindex="0" aria-valuemin="1"></canvas>
+          <span id="tip" hidden></span>
+        </div>
+        <div class="controls">
+          <button id="play" aria-label="播放" title="播放或暂停"></button>
+          <button id="prev" aria-label="上一条" title="上一条"><svg viewBox="0 0 24 24"><path d="M5 5v14m14-14L9 12l10 7z"/></svg></button>
+          <button id="next" aria-label="下一条" title="下一条"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7z"/></svg></button>
+          <span class="counter" id="counter"></span>
+          <input type="range" id="seek" min="1" max="56" aria-label="选择记录">
+          <button id="speed" title="切换播放速度">1×</button>
+        </div>
+      </div>
+      <aside>
+        <div class="row"><h2 id="idx"></h2><span id="at"></span></div>
+        <div class="big"><strong id="current"></strong> <em>Tokens</em></div>
+        <div class="stack"><i class="fresh"></i><i class="cached"></i><i class="output"></i></div>
+        <div id="values"></div>
+        <div class="details"><span id="line"></span><span id="activity"></span></div>
+      </aside>
+    </section>
+    <section class="inspect">
+      <div class="row"><h2 data-en="Highlights">快速定位</h2><span id="ignored"></span></div>
+      <div id="findings"></div>
+    </section>
+    <footer><span id="scope"></span><div><a href="https://github.com/SLlyactn/CacheReel" target="_blank" rel="noopener noreferrer">GitHub ↗</a><button class="quiet" id="saveDemo"></button></div></footer>
+  </main>
+  <dialog id="about" aria-labelledby="guideLabel"><div class="row"><h2 id="guideLabel" data-en="Import your usage">如何导入用量？</h2><button class="close" aria-label="关闭">×</button></div>
+    <p data-en="Drop one file on the page or choose Import file. Format is detected automatically. UTF-8, up to 64 MiB.">点击「导入文件」或拖入一份 UTF-8 文件。自动识别格式，单文件上限 64 MiB。</p>
+    <div class="guides">
+      <b>Codex · JSONL</b>
+      <code>~/.codex/sessions</code>
+      <b>Claude Code · JSONL</b>
+      <code>~/.claude/projects</code>
+      <b>Cursor · CSV</b>
+      <code>Dashboard → Usage → Export CSV</code>
+    </div>
+    <p data-en="On Windows, replace ~ with %USERPROFILE%. Use a complete session log for Codex or Claude Code. Cursor requires detailed token columns, and may include multiple sessions or people.">Windows 下把 ~ 换成 %USERPROFILE%。Codex 和 Claude Code 请选择完整会话。Cursor 需包含缓存读写明细，导出范围可能跨会话或多人。</p>
+    <p data-en="Bars are evenly spaced by record. Click or use the arrow keys to inspect the source line. Cache share is cache reads divided by all input. Uncached input includes writes.">按记录等距展示。点击柱子或用左右键查看原始行号。缓存占比等于缓存读取量除以总输入。未缓存输入包含缓存写入。</p>
+    <p data-en="Your file stays in this tab. Tool categories describe activity, not causes. Review your exports before sharing. Never publish raw logs.">日志仅在本页处理。工具类别只表示该段时间内的活动。分享前请检查导出内容，不要公开原始文件。</p>
+  </dialog>
+  <dialog id="shareDialog" aria-labelledby="shareLabel"><div class="row"><h2 id="shareLabel" data-en="Export usage summary">导出用量摘要</h2><button class="close" aria-label="关闭">×</button></div>
+    <p data-en="Only statistics and parsing notes are included. No prompts, commands, filenames, identities or timestamps.">只包含统计数字和解析提示，省略对话、命令、文件名、身份信息及时间戳。</p>
+    <canvas id="card" width="1200" height="630"></canvas>
+    <div class="actions"><button id="markdown" data-en="Save Markdown">下载 Markdown</button><button class="primary" id="png" data-en="Save PNG">保存 PNG</button></div>
+  </dialog>
+  <div id="drop" hidden data-en="Drop a JSONL or CSV file">松开以导入 JSONL 或 CSV 文件</div>
+  <script src="claude.js"></script><script src="cursor.js"></script><script src="usage.js"></script>
+  <script src="example.js"></script><script src="app.js"></script>
+</body>
+</html>
